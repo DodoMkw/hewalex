@@ -35,6 +35,7 @@ _DEVICE_LINK_RE = re.compile(r"/[a-z]{2}/(\d+)/scheme/([a-z0-9_]+)")
 _REG1_RE = re.compile(r"\$scope\.reg1\s*=\s*\{(.*?)\};", re.S)
 _PAIR_RE = re.compile(r"'([^']+)'\s*:\s*'([^']*)'")
 _TAG_RE = re.compile(r"<[^>]+>")
+_CAPTCHA_RE = re.compile(r"captcha|robot", re.I)
 
 
 class EkontrolError(Exception):
@@ -110,6 +111,15 @@ def parse_params_map(raw: dict[str, Any]) -> dict[int, Param]:
             max=item.get("max"),
         )
     return out
+
+
+def parse_login_response(text: str) -> dict[str, Any] | None:
+    """Odpowiedź JSON z /pl/login/ albo None, gdy serwer zwrócił HTML."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) and "response" in data else None
 
 
 def parse_reg_ids(page: str) -> dict[int, str]:
@@ -206,7 +216,12 @@ class EkontrolClient:
 
     # --------------------------------------------------------------- login
     async def login(self) -> str:
-        """Loguje i zwraca HTML strony po zalogowaniu."""
+        """Loguje i zwraca HTML strony po zalogowaniu (z linkami do urządzeń).
+
+        Od 2026 r. formularz jest wysyłany AJAX-em (z tokenem reCAPTCHA v3)
+        i serwer odpowiada JSON-em {"response": "success"|"error", "message",
+        "redirect"}. Starszą odpowiedź HTML (strona panelu) też obsługujemy.
+        """
         await self._request("GET", f"/{LANG}/login/")  # ciasteczka sesji
         resp = await self._request(
             "POST",
@@ -216,14 +231,43 @@ class EkontrolClient:
                 "ldapUserLogin": "",
                 "userPassword": self._password,
                 "submit_login": "zaloguj",
+                "AdBlockDetected": "false",
             },
-            headers={"Referer": f"{BASE_URL}/{LANG}/login/"},
+            headers={
+                "Referer": f"{BASE_URL}/{LANG}/login/",
+                "X-Requested-With": "XMLHttpRequest",
+                "Accept": "application/json, text/javascript, */*; q=0.01",
+            },
         )
         page = await resp.text()
-        if f"/{LANG}/logoff/" not in page:
-            raise EkontrolAuthError("logowanie nieudane – sprawdź login i hasło")
+        result = parse_login_response(page)
+        if result is None:  # dawna odpowiedź HTML
+            if f"/{LANG}/logoff/" not in page:
+                raise EkontrolAuthError("logowanie nieudane – sprawdź login i hasło")
+            self._logged_in = True
+            return page
+
+        message = clean_name(str(result.get("message") or ""))
+        if result.get("response") != "success":
+            _LOGGER.debug("ekontrol odrzucił logowanie: %s", result)
+            if _CAPTCHA_RE.search(message):
+                raise EkontrolError(f"ekontrol wymaga potwierdzenia reCAPTCHA: {message}")
+            raise EkontrolAuthError(f"logowanie nieudane: {message or 'sprawdź login i hasło'}")
+
         self._logged_in = True
-        return page
+        # strona, na którą przekierowuje panel – zawiera linki do urządzeń
+        redirect = str(result.get("redirect") or f"/{LANG}/")
+        if redirect.startswith(BASE_URL):
+            redirect = redirect[len(BASE_URL):]
+        if not redirect.startswith("/"):
+            redirect = f"/{LANG}/"
+        try:
+            return await self._get_text(redirect)
+        except EkontrolAuthError:
+            raise
+        except EkontrolError as err:
+            _LOGGER.debug("Nie udało się pobrać strony po zalogowaniu: %s", err)
+            return ""
 
     async def _ensure_login(self) -> None:
         if not self._logged_in:

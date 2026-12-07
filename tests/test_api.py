@@ -89,22 +89,33 @@ class FakeResp:
 class FakeSession:
     """Udaje ekontrol.pl: sesja po zalogowaniu, wygasanie, zapis nastaw."""
 
-    def __init__(self):
+    def __init__(self, json_login=False, captcha=False):
         self.logged = False
         self.calls = []
         self.saved = None
+        self.json_login = json_login  # nowe logowanie AJAX (od 2026)
+        self.captcha = captcha
 
     async def request(self, method, url, headers=None, timeout=None, data=None):
         path = url.replace(api.BASE_URL, "")
         self.calls.append((method, path))
         if path == "/pl/login/" and method == "POST":
             ok = dict(data)["userPassword"] == "dobre"
+            if self.json_login:
+                if self.captcha:
+                    return FakeResp(url, body=json.dumps({"response": "error", "message": "Weryfikacja reCAPTCHA nieudana"}))
+                self.logged = ok
+                body = {"response": "success", "message": "Zalogowano", "redirect": api.BASE_URL + "/pl/"} if ok else \
+                    {"response": "error", "message": "B\u0142\u0119dny login lub has\u0142o"}
+                return FakeResp(url, body=json.dumps(body))
             self.logged = ok
             return FakeResp(url, body=LOGGED_IN_PAGE if ok else LOGIN_PAGE)
         if path == "/pl/login/":
             return FakeResp(url, body=LOGIN_PAGE)
         if not self.logged:
             return FakeResp(api.BASE_URL + "/pl/login/", body=LOGIN_PAGE)
+        if path == "/pl/":
+            return FakeResp(url, body=LOGGED_IN_PAGE)
         if path.startswith("/api/device/values"):
             return FakeResp(url, body=json.dumps(VALUES))
         if path.startswith("/public/js/controllers_map/27_pl.js"):
@@ -197,3 +208,41 @@ def test_range_check_blocks_write():
     assert s.saved is None
     run(c.set_params(dev, {1070: 45}))
     assert dict(s.saved)["params[0][value]"] == "45"
+
+
+# ------------------------------------------------------- logowanie JSON (AJAX)
+def test_json_login_success_lists_devices():
+    s = FakeSession(json_login=True)
+    c = api.EkontrolClient(s, "user", "dobre")
+    assert run(c.list_devices()) == {"3333595": "pg426p04", "3461372": "g922p02"}
+    assert ("GET", "/pl/") in s.calls  # strona z przekierowania
+    cid, _ = run(c.get_values("3333595"))
+    assert cid == "19687"
+
+
+def test_json_login_bad_password():
+    c = api.EkontrolClient(FakeSession(json_login=True), "user", "zle")
+    try:
+        run(c.login())
+    except api.EkontrolAuthError as err:
+        assert "Błędny login lub hasło" in str(err)
+        return
+    raise AssertionError("powinien być błąd logowania")
+
+
+def test_json_login_captcha_is_not_auth_error():
+    c = api.EkontrolClient(FakeSession(json_login=True, captcha=True), "user", "dobre")
+    try:
+        run(c.login())
+    except api.EkontrolAuthError:
+        raise AssertionError("captcha to nie zły login – nie wolno wywołać reauth")
+    except api.EkontrolError as err:
+        assert "reCAPTCHA" in str(err)
+        return
+    raise AssertionError("powinien być błąd")
+
+
+def test_parse_login_response():
+    assert api.parse_login_response('{"response":"error","message":"x"}') == {"response": "error", "message": "x"}
+    assert api.parse_login_response("<html>") is None
+    assert api.parse_login_response("[1]") is None

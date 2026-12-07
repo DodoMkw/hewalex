@@ -15,6 +15,9 @@ class EkontrolEntity(CoordinatorEntity[EkontrolCoordinator]):
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.device.serial}_{key}"
         self._attr_name = name
+        # Nazwy są ustawione wprost; klucz tłumaczenia służy kartom Lovelace
+        # (hewalex-ekontrol.js) do znalezienia encji niezależnie od jej entity_id.
+        self._attr_translation_key = key
         self._attr_device_info = coordinator.device_info
 
     def reg(self, adr: int) -> Any:

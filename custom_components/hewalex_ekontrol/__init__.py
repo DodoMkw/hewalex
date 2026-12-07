@@ -1,8 +1,13 @@
 """Integracja Hewalex Ekontrol (ekontrol.pl) dla Home Assistant."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import aiohttp
 import voluptuous as vol
+
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
@@ -10,6 +15,8 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
 from .api import Device, EkontrolAuthError, EkontrolClient, EkontrolError
 from .const import (
@@ -30,6 +37,11 @@ PLATFORMS = [
     Platform.SELECT,
 ]
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+FRONTEND_URL = f"/{DOMAIN}/hewalex-ekontrol.js"
+FRONTEND_FILE = Path(__file__).parent / "frontend" / "hewalex-ekontrol.js"
+
 SET_PARAMETER_SCHEMA = vol.Schema(
     {
         vol.Required("serial"): cv.string,
@@ -37,6 +49,20 @@ SET_PARAMETER_SCHEMA = vol.Schema(
         vol.Required("value"): vol.Coerce(float),
     }
 )
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Udostępnia karty Lovelace (schemat pompy i strategię dashboardu).
+
+    Plik JS ładuje się automatycznie w interfejsie – nie trzeba dodawać zasobu.
+    Parametr ?v= wymusza odświeżenie pamięci podręcznej przeglądarki po aktualizacji.
+    """
+    integration = await async_get_integration(hass, DOMAIN)
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(FRONTEND_URL, str(FRONTEND_FILE), cache_headers=False)]
+    )
+    add_extra_js_url(hass, f"{FRONTEND_URL}?v={integration.version}")
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

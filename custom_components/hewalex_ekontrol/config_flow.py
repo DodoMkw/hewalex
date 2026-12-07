@@ -41,11 +41,16 @@ class EkontrolConfigFlow(ConfigFlow, domain=DOMAIN):
         self._devices: dict[str, str] = {}
 
     async def _fetch_devices(self, username: str, password: str) -> dict[str, str]:
-        session = async_create_clientsession(self.hass, cookie_jar=aiohttp.CookieJar())
+        # Osobna sesja (własne ciasteczka) tylko na czas sprawdzenia logowania.
+        # Korzysta ze wspólnego konektora HA, więc jej nie zamykamy (HA to zgłasza
+        # jako błąd), tylko odłączamy po użyciu – zgodnie z async_create_clientsession.
+        session = async_create_clientsession(
+            self.hass, auto_cleanup=False, cookie_jar=aiohttp.CookieJar()
+        )
         try:
             return await EkontrolClient(session, username, password).list_devices()
         finally:
-            await session.close()
+            session.detach()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}

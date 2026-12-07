@@ -1,0 +1,105 @@
+"""Integracja Hewalex Ekontrol (ekontrol.pl) dla Home Assistant."""
+from __future__ import annotations
+
+import aiohttp
+import voluptuous as vol
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady, HomeAssistantError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
+
+from .api import Device, EkontrolAuthError, EkontrolClient, EkontrolError
+from .const import (
+    CONF_ALLOW_CONTROL,
+    CONF_DEVICES,
+    CONF_SCAN_INTERVAL,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+    SERVICE_SET_PARAMETER,
+)
+from .coordinator import EkontrolCoordinator
+
+PLATFORMS = [
+    Platform.SENSOR,
+    Platform.BINARY_SENSOR,
+    Platform.SWITCH,
+    Platform.NUMBER,
+    Platform.SELECT,
+]
+
+SET_PARAMETER_SCHEMA = vol.Schema(
+    {
+        vol.Required("serial"): cv.string,
+        vol.Required("register"): vol.Coerce(int),
+        vol.Required("value"): vol.Coerce(float),
+    }
+)
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    session = async_create_clientsession(
+        hass, cookie_jar=aiohttp.CookieJar(unsafe=False)
+    )
+    client = EkontrolClient(
+        session, entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD]
+    )
+    try:
+        await client.login()
+    except EkontrolAuthError as err:
+        raise ConfigEntryAuthFailed(str(err)) from err
+    except EkontrolError as err:
+        raise ConfigEntryNotReady(str(err)) from err
+
+    scan = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+    allow = entry.options.get(CONF_ALLOW_CONTROL, entry.data.get(CONF_ALLOW_CONTROL, False))
+
+    coordinators: dict[str, EkontrolCoordinator] = {}
+    for serial, scheme in entry.data[CONF_DEVICES].items():
+        coord = EkontrolCoordinator(
+            hass, entry, client, Device(serial=serial, scheme=scheme), scan, allow
+        )
+        await coord.async_setup()
+        await coord.async_config_entry_first_refresh()
+        coordinators[serial] = coord
+
+    entry.runtime_data = coordinators
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinators
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_reload))
+
+    if not hass.services.has_service(DOMAIN, SERVICE_SET_PARAMETER):
+
+        async def _set_parameter(call: ServiceCall) -> None:
+            serial = call.data["serial"]
+            for coords in hass.data.get(DOMAIN, {}).values():
+                if serial in coords:
+                    coord = coords[serial]
+                    adr = call.data["register"]
+                    param = coord.device.params.get(adr)
+                    if param and not param.writable:
+                        raise HomeAssistantError(f"Parametr {adr} jest tylko do odczytu")
+                    await coord.async_set({adr: call.data["value"]})
+                    return
+            raise HomeAssistantError(f"Nie znaleziono urządzenia {serial}")
+
+        hass.services.async_register(
+            DOMAIN, SERVICE_SET_PARAMETER, _set_parameter, schema=SET_PARAMETER_SCHEMA
+        )
+    return True
+
+
+async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if ok:
+        hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+        if not hass.data.get(DOMAIN):
+            hass.services.async_remove(DOMAIN, SERVICE_SET_PARAMETER)
+    return ok

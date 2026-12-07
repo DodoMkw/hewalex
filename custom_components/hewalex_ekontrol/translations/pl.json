@@ -1,0 +1,67 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Logowanie do ekontrol.pl",
+        "description": "Podaj te same dane, których używasz na stronie ekontrol.pl.",
+        "data": {
+          "username": "E-mail lub login",
+          "password": "Hasło",
+          "allow_control": "Włącz sterowanie (zmiana nastaw pompy z Home Assistant)"
+        }
+      },
+      "devices": {
+        "title": "Wybierz urządzenia",
+        "data": {
+          "devices": "Urządzenia"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Zaloguj ponownie",
+        "data": {
+          "password": "Hasło"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Nieprawidłowy login lub hasło.",
+      "cannot_connect": "Nie udało się połączyć z ekontrol.pl.",
+      "no_devices": "Na tym koncie nie znaleziono żadnych urządzeń."
+    },
+    "abort": {
+      "already_configured": "To konto jest już skonfigurowane.",
+      "reauth_successful": "Zalogowano ponownie."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opcje Hewalex Ekontrol",
+        "data": {
+          "scan_interval": "Odświeżanie danych (sekundy, min. 60)",
+          "allow_control": "Włącz sterowanie (zmiana nastaw pompy)"
+        }
+      }
+    }
+  },
+  "services": {
+    "set_parameter": {
+      "name": "Ustaw parametr",
+      "description": "Zapisuje dowolną nastawę sterownika przez ekontrol.pl (wymaga włączonego sterowania).",
+      "fields": {
+        "serial": {
+          "name": "Numer seryjny",
+          "description": "Numer seryjny urządzenia z ekontrol (np. 3333595)."
+        },
+        "register": {
+          "name": "Rejestr",
+          "description": "Adres parametru, np. 1070 = temperatura CWU komfort."
+        },
+        "value": {
+          "name": "Wartość",
+          "description": "Wartość w jednostkach z panelu (np. 45 = 45°C)."
+        }
+      }
+    }
+  }
+}

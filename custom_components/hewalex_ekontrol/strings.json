@@ -1,0 +1,67 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Sign in to ekontrol.pl",
+        "description": "Use the same credentials as on ekontrol.pl.",
+        "data": {
+          "username": "E-mail or login",
+          "password": "Password",
+          "allow_control": "Enable control (change heat pump settings from Home Assistant)"
+        }
+      },
+      "devices": {
+        "title": "Select devices",
+        "data": {
+          "devices": "Devices"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid login or password.",
+      "cannot_connect": "Could not connect to ekontrol.pl.",
+      "no_devices": "No devices found on this account."
+    },
+    "abort": {
+      "already_configured": "This account is already configured.",
+      "reauth_successful": "Signed in again."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Hewalex Ekontrol options",
+        "data": {
+          "scan_interval": "Update interval (seconds, min 60)",
+          "allow_control": "Enable control (change heat pump settings)"
+        }
+      }
+    }
+  },
+  "services": {
+    "set_parameter": {
+      "name": "Set parameter",
+      "description": "Writes any controller setting via ekontrol.pl (control must be enabled).",
+      "fields": {
+        "serial": {
+          "name": "Serial number",
+          "description": "Device serial number from ekontrol."
+        },
+        "register": {
+          "name": "Register",
+          "description": "Parameter address, e.g. 1070 = DHW comfort temperature."
+        },
+        "value": {
+          "name": "Value",
+          "description": "Value in panel units (e.g. 45 = 45°C)."
+        }
+      }
+    }
+  }
+}

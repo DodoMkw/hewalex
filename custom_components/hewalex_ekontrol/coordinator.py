@@ -1,0 +1,104 @@
+"""Koordynator odpytujący ekontrol.pl dla jednego urządzenia."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import timedelta
+import logging
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .api import Device, EkontrolAuthError, EkontrolClient, EkontrolError, register_values
+from .const import DOMAIN, MANUFACTURER, is_pcco
+
+_LOGGER = logging.getLogger(__name__)
+
+
+@dataclass
+class EkontrolData:
+    values: dict[int, Any]
+    ext: dict[str, Any]
+    updated: str | None
+
+
+class EkontrolCoordinator(DataUpdateCoordinator[EkontrolData]):
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        client: EkontrolClient,
+        device: Device,
+        scan_interval: int,
+        allow_control: bool,
+    ) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=f"{DOMAIN}_{device.serial}",
+            update_interval=timedelta(seconds=scan_interval),
+        )
+        self.client = client
+        self.device = device
+        self.allow_control = allow_control
+
+    @property
+    def is_pcco(self) -> bool:
+        return is_pcco(self.device.scheme)
+
+    @property
+    def device_info(self) -> dict[str, Any]:
+        model = "Pompa ciepła PCCO" if self.is_pcco else self.device.scheme.upper()
+        return {
+            "identifiers": {(DOMAIN, self.device.serial)},
+            "name": f"Hewalex {model}" if self.is_pcco else f"Hewalex {self.device.serial}",
+            "manufacturer": MANUFACTURER,
+            "model": model,
+            "serial_number": self.device.serial,
+            "configuration_url": f"https://ekontrol.pl/pl/{self.device.serial}/scheme/{self.device.scheme}",
+        }
+
+    async def async_setup(self) -> None:
+        """Wczytuje słownik parametrów i (opcjonalnie) identyfikatory do zapisu."""
+        try:
+            cid, data = await self.client.get_values(self.device.serial)
+            self.device.controller_id = cid
+            self.device.type_id = int(data.get("type_id") or 0) or None
+            if self.device.type_id:
+                self.device.params = await self.client.get_params_map(self.device.type_id)
+            if self.allow_control:
+                try:
+                    self.device.reg_ids = await self.client.get_reg_ids(self.device.serial)
+                except EkontrolError as err:
+                    _LOGGER.warning("Nie udało się pobrać listy nastaw: %s", err)
+        except EkontrolAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except EkontrolError as err:
+            raise UpdateFailed(str(err)) from err
+
+    async def _async_update_data(self) -> EkontrolData:
+        try:
+            _, data = await self.client.get_values(self.device.serial)
+            ext = await self.client.get_ext_params(self.device.serial)
+        except EkontrolAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except EkontrolError as err:
+            raise UpdateFailed(str(err)) from err
+        return EkontrolData(register_values(data), ext, data.get("date_change"))
+
+    async def async_set(self, values: dict[int, float | int]) -> None:
+        if not self.allow_control:
+            raise HomeAssistantError(
+                "Sterowanie jest wyłączone – włącz je w opcjach integracji Hewalex Ekontrol."
+            )
+        try:
+            await self.client.set_params(self.device, values)
+        except EkontrolError as err:
+            raise HomeAssistantError(f"Ekontrol: {err}") from err
+        # od razu pokaż nową wartość; sterownik potwierdzi ją przy kolejnym odczycie
+        if self.data:
+            self.data.values.update(values)
+            self.async_set_updated_data(self.data)

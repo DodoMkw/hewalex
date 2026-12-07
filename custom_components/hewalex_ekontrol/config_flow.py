@@ -4,6 +4,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+import logging
+
 import aiohttp
 import voluptuous as vol
 
@@ -23,6 +25,8 @@ from .const import (
     MIN_SCAN_INTERVAL,
 )
 
+_LOGGER = logging.getLogger(__name__)
+
 SCHEME_NAMES = {"pg426": "Pompa ciepła PCCO", "g922": "Licznik energii", "g422": "Solar / PCWU"}
 
 
@@ -41,11 +45,16 @@ class EkontrolConfigFlow(ConfigFlow, domain=DOMAIN):
         self._devices: dict[str, str] = {}
 
     async def _fetch_devices(self, username: str, password: str) -> dict[str, str]:
-        session = async_create_clientsession(self.hass, cookie_jar=aiohttp.CookieJar())
+        # Osobna sesja (własne ciasteczka) tylko na czas sprawdzenia logowania.
+        # Korzysta ze wspólnego konektora HA, więc jej nie zamykamy (HA to zgłasza
+        # jako błąd), tylko odłączamy po użyciu – zgodnie z async_create_clientsession.
+        session = async_create_clientsession(
+            self.hass, auto_cleanup=False, cookie_jar=aiohttp.CookieJar()
+        )
         try:
             return await EkontrolClient(session, username, password).list_devices()
         finally:
-            await session.close()
+            session.detach()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -56,9 +65,11 @@ class EkontrolConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._devices = await self._fetch_devices(
                     user_input[CONF_USERNAME], user_input[CONF_PASSWORD]
                 )
-            except EkontrolAuthError:
+            except EkontrolAuthError as err:
+                _LOGGER.warning("Logowanie do ekontrol.pl nieudane: %s", err)
                 errors["base"] = "invalid_auth"
-            except EkontrolError:
+            except EkontrolError as err:
+                _LOGGER.warning("Błąd połączenia z ekontrol.pl: %s", err)
                 errors["base"] = "cannot_connect"
             else:
                 if not self._devices:
@@ -112,9 +123,11 @@ class EkontrolConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 await self._fetch_devices(entry.data[CONF_USERNAME], user_input[CONF_PASSWORD])
-            except EkontrolAuthError:
+            except EkontrolAuthError as err:
+                _LOGGER.warning("Logowanie do ekontrol.pl nieudane: %s", err)
                 errors["base"] = "invalid_auth"
-            except EkontrolError:
+            except EkontrolError as err:
+                _LOGGER.warning("Błąd połączenia z ekontrol.pl: %s", err)
                 errors["base"] = "cannot_connect"
             else:
                 return self.async_update_reload_and_abort(

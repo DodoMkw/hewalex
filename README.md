@@ -2,7 +2,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
 [![Validate](https://github.com/DodoMkw/hewalex/actions/workflows/validate.yml/badge.svg)](https://github.com/DodoMkw/hewalex/actions/workflows/validate.yml)
-![Wersja](https://img.shields.io/badge/wersja-0.1.0-blue)
+![Wersja](https://img.shields.io/badge/wersja-0.2.0-blue)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.11%2B-03a9f4)
 
 <!-- TODO: opis projektu -->
@@ -20,6 +20,7 @@ Integracja została przygotowana i sprawdzona na **pompie ciepła PCCO** (sterow
 - [Instalacja](#instalacja)
 - [Konfiguracja](#konfiguracja)
 - [Opcje](#opcje)
+- [Dashboard](#dashboard)
 - [Encje](#encje)
 - [Usługa `set_parameter`](#usługa-hewalex_ekontrolset_parameter)
 - [Przykłady automatyzacji](#przykłady-automatyzacji)
@@ -73,6 +74,74 @@ Każde konto Ekontrol można dodać tylko raz. Gdy hasło się zmieni, Home Assi
 | **Włącz sterowanie** | wyłączone | Dodaje przełączniki, nastawy liczbowe i listy wyboru oraz pozwala używać usługi `set_parameter`. |
 
 Po zmianie opcji integracja przeładowuje się sama.
+
+## Dashboard
+
+Integracja ma wbudowane karty Lovelace. Plik JS ładuje się sam – **nie trzeba** dodawać zasobu w *Ustawienia → Dashboardy → Zasoby* ani instalować nic z HACS-a.
+
+![Schemat pompy ciepła](docs/schemat.png)
+
+### Gotowy dashboard (strategia)
+
+1. *Ustawienia → Panele → Dodaj panel → **Nowy panel od podstaw***, wpisz tytuł (np. „Pompa ciepła”) i kliknij **Utwórz**.
+2. Otwórz nowy panel z paska bocznego i kliknij ✏️ w **prawym górnym rogu**.
+3. Menu ⋮ (prawy górny róg) → **Edytor konfiguracji YAML**.
+4. Zastąp całą treść tym i kliknij **Zapisz**:
+
+```yaml
+strategy:
+  type: custom:hewalex-ekontrol
+```
+
+> [!IMPORTANT]
+> Nie wklejaj tego w okno **„Edytuj panel”** (ołówek obok nazwy panelu albo kliknięcie panelu na liście w *Ustawienia → Panele*). To okno ustawia tylko tytuł, ikonę i adres. Po wklejeniu strategii pokazuje błąd *„Cannot read properties of undefined (reading 'startsWith')”*.
+>
+> W starszych wersjach Home Assistant „Panele” nazywały się „Dashboardy”, a edytor nazywał się „Edytor surowej konfiguracji”.
+>
+> Jeśli panel pokazuje *„No strategy type found”*, jego konfiguracja zapisała się bez `type`. Usuń taki panel i utwórz go od nowa według kroków powyżej.
+
+Dashboard buduje się sam z urządzeń integracji i nie wymaga podawania żadnych `entity_id`:
+
+- **Pompa ciepła** – schemat na żywo, kafelki temperatur, wykresy 24 h (CWU, bufor, zewnętrzna, zasilanie/powrót), sprężarka (częstotliwość, prąd, napięcie, oś czasu pracy, grzałek i taryfy), godziny pracy (słupki dzienne z 14 dni i tabela dziś / miesiąc / rok / łącznie), sterowanie pogrupowane na Ogólne / CWU / CO1 / CO2 oraz stan sterownika.
+- **Diagnostyka** – obieg chłodniczy (Td, Ts, Tp, T4, ciśnienia HP/LP), zawór rozprężny, wentylator, pompa skraplacza, oś czasu wszystkich wyjść.
+
+Encje, których sterownik nie zwraca (np. brak obiegu CO2), są pomijane. Sekcja „Sterowanie” pokazuje się z kontrolkami tylko przy włączonej opcji *Włącz sterowanie*. Przy kilku urządzeniach na koncie każde dostaje swoje widoki; urządzenia inne niż PCCO (np. licznik energii) dostają widok ogólny z odczytami.
+
+Opcje strategii:
+
+```yaml
+strategy:
+  type: custom:hewalex-ekontrol
+  title: Pompa ciepła     # tytuł dashboardu
+  device_id: 0123abcd...  # tylko jedno urządzenie (domyślnie wszystkie)
+```
+
+Chcesz coś zmienić? W edytorze dashboardu wybierz ⋮ → **Przejmij kontrolę**. Home Assistant zamieni strategię na zwykłą konfigurację, którą edytujesz jak każdy inny dashboard (wtedy nie będzie się już sama aktualizować).
+
+### Karta schematu
+
+Kartę można też dodać do dowolnego dashboardu: *Dodaj kartę* → wyszukaj **Hewalex – schemat pompy ciepła**, albo w YAML:
+
+```yaml
+type: custom:hewalex-pcco-card
+# wszystkie pola opcjonalne:
+device_id: 0123abcd...      # domyślnie pierwsza pompa PCCO
+title: Pompa ciepła         # domyślnie nazwa urządzenia
+entities:                   # nadpisanie pojedynczych encji, klucz = domena.klucz_encji
+  sensor.t14_zewnetrzna: sensor.moj_czujnik_zewnetrzny
+```
+
+Co pokazuje karta:
+
+- **Przepływy** – animowane rury: zasilanie (T6) i powrót (T3) skraplacza, kierunek zaworu ZT2 (CWU albo bufor CO), obiegi CO1/CO2 i cyrkulacja CWU. Kolor rury i zbiornika zależy od temperatury wody (niebieski 10 °C → pomarańczowo-czerwony 60 °C). Przy chłodzeniu zasilanie jest niebieskie.
+- **Jednostka** – wentylator kręci się szybciej przy wyższej częstotliwości sprężarki; obok Hz, bieg i prąd, temperatura powietrza Ta i znacznik rozmrażania.
+- **Zbiorniki** – T1 CWU z temperaturą zadaną i T2 bufora; zygzak u dołu świeci, gdy pracuje grzałka.
+- **Pompy** – zielone, gdy pracują (P1, CO1, CO2, cyrkulacja).
+- **Nagłówek** – co pompa teraz robi (grzanie CWU / CO, rozmrażanie, postój…), stan sterownika, temperatura zewnętrzna oraz plakietki: alarm, modem, taryfa, tryb CO. Lista alarmów pojawia się na dole karty.
+
+Każdy element jest klikalny i otwiera okno szczegółów encji. Na wąskim ekranie (telefon) karta przechodzi w układ pionowy, a przy włączonym w systemie „ograniczeniu ruchu” animacje są wyłączone. Kolory gorącej i zimnej wody można zmienić w motywie zmiennymi `hewalex-hot-color` i `hewalex-cold-color`.
+
+<img src="docs/schemat-telefon.png" alt="Karta na telefonie, motyw ciemny" width="320">
 
 ## Encje
 
@@ -320,6 +389,8 @@ custom_components/hewalex_ekontrol/
 ├── const.py          # mapa rejestrów pompy PCCO
 ├── config_flow.py    # konfiguracja, opcje, ponowne logowanie
 ├── sensor.py, binary_sensor.py, switch.py, number.py, select.py
+├── frontend/
+│   └── hewalex-ekontrol.js  # karta schematu i strategia dashboardu
 └── services.yaml     # usługa set_parameter
 ```
 

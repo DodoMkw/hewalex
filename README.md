@@ -26,6 +26,7 @@ Integracja została przygotowana i sprawdzona na **pompie ciepła PCCO** (sterow
 - [Jak to działa](#jak-to-działa)
 - [Rozwiązywanie problemów](#rozwiązywanie-problemów)
 - [Rozwój i testy](#rozwój-i-testy)
+- [Licencja](#licencja)
 
 ## Wymagania
 
@@ -321,3 +322,7 @@ custom_components/hewalex_ekontrol/
 ├── sensor.py, binary_sensor.py, switch.py, number.py, select.py
 └── services.yaml     # usługa set_parameter
 ```
+
+## Licencja
+
+[MIT](LICENSE)

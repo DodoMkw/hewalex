@@ -83,14 +83,22 @@ Integracja ma wbudowane karty Lovelace. Plik JS ładuje się sam – **nie trzeb
 
 ### Gotowy dashboard (strategia)
 
-1. *Ustawienia → Dashboardy → Dodaj dashboard → Nowy dashboard od zera*, nazwij go np. „Pompa ciepła”.
-2. Otwórz go, ✏️ (edytuj) → menu ⋮ → **Edytor surowej konfiguracji**.
-3. Zastąp całą treść tym:
+1. *Ustawienia → Panele → Dodaj panel → **Nowy panel od podstaw***, wpisz tytuł (np. „Pompa ciepła”) i kliknij **Utwórz**.
+2. Otwórz nowy panel z paska bocznego i kliknij ✏️ w **prawym górnym rogu**.
+3. Menu ⋮ (prawy górny róg) → **Edytor konfiguracji YAML**.
+4. Zastąp całą treść tym i kliknij **Zapisz**:
 
 ```yaml
 strategy:
   type: custom:hewalex-ekontrol
 ```
+
+> [!IMPORTANT]
+> Nie wklejaj tego w okno **„Edytuj panel”** (ołówek obok nazwy panelu albo kliknięcie panelu na liście w *Ustawienia → Panele*). To okno ustawia tylko tytuł, ikonę i adres. Po wklejeniu strategii pokazuje błąd *„Cannot read properties of undefined (reading 'startsWith')”*.
+>
+> W starszych wersjach Home Assistant „Panele” nazywały się „Dashboardy”, a edytor nazywał się „Edytor surowej konfiguracji”.
+>
+> Jeśli panel pokazuje *„No strategy type found”*, jego konfiguracja zapisała się bez `type`. Usuń taki panel i utwórz go od nowa według kroków powyżej.
 
 Dashboard buduje się sam z urządzeń integracji i nie wymaga podawania żadnych `entity_id`:
 

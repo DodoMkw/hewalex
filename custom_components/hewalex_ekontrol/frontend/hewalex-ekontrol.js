@@ -122,6 +122,10 @@ class HewalexPccoCard extends HTMLElement {
   _has(key) {
     return !!this._st(key);
   }
+  /** temperatura zadana – sterownik podaje 0, gdy obieg nie ma zapotrzebowania */
+  _hasSet(key) {
+    return this._has(key) && this._num(key) !== 0;
+  }
   _num(key) {
     const s = this._st(key);
     if (!s) return null;
@@ -314,7 +318,7 @@ class HewalexPccoCard extends HTMLElement {
       <text x="${x + w / 2}" y="${y + 24}" text-anchor="middle" class="tname">${esc(name)}</text>
       <text x="${x + w / 2}" y="${y + h / 2 + 8}" text-anchor="middle" class="tval link" ${this._data(tKey)}>${this._txt(tKey)}</text>
       ${
-        this._has(setKey)
+        this._hasSet(setKey)
           ? `<text x="${x + w / 2}" y="${y + h / 2 + 30}" text-anchor="middle" class="lbl link" ${this._data(setKey)}><tspan class="dim">zadana </tspan>${this._txt(setKey, 0)}</text>`
           : ""
       }
@@ -384,7 +388,7 @@ class HewalexPccoCard extends HTMLElement {
           ? `<text x="${x + 54}" y="${y + 52}" class="tval sm link" text-anchor="start" ${this._data(roomKey)}>${this._txt(roomKey)}</text>`
           : ""
       }
-      ${this._has(setKey) ? `<text x="${x + w - 12}" y="${y + 26}" text-anchor="end" class="lbl link" ${this._data(setKey)}><tspan class="dim">${setPrefix || "woda"} </tspan>${this._txt(setKey, 0)}</text>` : ""}
+      ${this._hasSet(setKey) ? `<text x="${x + w - 12}" y="${y + 26}" text-anchor="end" class="lbl link" ${this._data(setKey)}><tspan class="dim">${setPrefix || "woda"} </tspan>${this._txt(setKey, 0)}</text>` : ""}
       ${extraKey && this._has(extraKey) ? `<text x="${x + w - 12}" y="${y + 52}" text-anchor="end" class="lbl link" ${this._data(extraKey)}><tspan class="dim">${extraPrefix} </tspan>${this._txt(extraKey)}</text>` : ""}
     </g>`;
   }
@@ -572,9 +576,10 @@ const BIN = (k) => `binary_sensor.${k}`;
 
 class HewalexDashboardStrategy extends HTMLElement {
   static async generate(config, hass) {
-    const devices = config.device_id
-      ? [hass.devices?.[config.device_id]].filter(Boolean)
-      : hewalexDevices(hass);
+    // pompy PCCO pierwsze – pierwszy widok otwiera się domyślnie
+    const devices = (config.device_id ? [hass.devices?.[config.device_id]].filter(Boolean) : hewalexDevices(hass)).sort(
+      (a, b) => isPcco(hass, b.id) - isPcco(hass, a.id)
+    );
     if (!devices.length) {
       return {
         title: "Hewalex",

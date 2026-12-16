@@ -62,6 +62,32 @@
           "description": "Value in panel units (e.g. 45 = 45°C)."
         }
       }
+    },
+    "set_schedule": {
+      "name": "Set schedule",
+      "description": "Writes the DHW, CO1 or CO2 schedule to the controller (control must be enabled). Omitted days are left unchanged.",
+      "fields": {
+        "serial": {
+          "name": "Serial number",
+          "description": "Device serial number from ekontrol."
+        },
+        "circuit": {
+          "name": "Circuit",
+          "description": "cwu (DHW), co1 or co2."
+        },
+        "pn_pt": {
+          "name": "Monday–Friday",
+          "description": "24 characters, one per hour from 00: 0 = off, 1 = eco, 2 = comfort."
+        },
+        "sobota": {
+          "name": "Saturday",
+          "description": "24 characters, one per hour from 00: 0 = off, 1 = eco, 2 = comfort."
+        },
+        "niedziela": {
+          "name": "Sunday",
+          "description": "24 characters, one per hour from 00: 0 = off, 1 = eco, 2 = comfort."
+        }
+      }
     }
   }
 }

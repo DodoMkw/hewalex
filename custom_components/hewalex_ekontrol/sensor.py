@@ -12,8 +12,9 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
-from .api import Param
+from .api import Param, decode_program
 from .const import (
     ALARM_REGISTERS,
     EXT_COUNTERS,
@@ -21,10 +22,13 @@ from .const import (
     PCCO_BITFIELD_SENSORS,
     PCCO_ENUM_SENSORS,
     PCCO_NUMBERS,
+    PCCO_PROGRAMS,
     PCCO_SELECTS,
     PCCO_SENSORS,
     PCCO_SWITCHES,
+    PROGRAM_DAYS,
     SKIP_REGISTERS,
+    ProgramDef,
     SensorDef,
 )
 from .coordinator import EkontrolCoordinator
@@ -81,6 +85,9 @@ def _build(coord: EkontrolCoordinator) -> list[SensorEntity]:
         if any(present(coord, a) for a in ALARM_REGISTERS):
             out.append(AlarmTextSensor(coord))
             used.update(ALARM_REGISTERS)
+        for program in PCCO_PROGRAMS:
+            if all(present(coord, adr) for pair in program.regs for adr in pair):
+                out.append(ProgramSensor(coord, program))
         # rejestry obsługiwane przez inne platformy
         used.update(b.adr for b in PCCO_BINARY)
         used.update(a for a, *_ in PCCO_SWITCHES)
@@ -280,3 +287,37 @@ class LastUpdateSensor(EkontrolEntity, SensorEntity):
     @property
     def native_value(self) -> str | None:
         return self.coordinator.data.updated if self.coordinator.data else None
+
+
+class ProgramSensor(EkontrolEntity, SensorEntity):
+    """Harmonogram obiegu: stan = tryb w bieżącej godzinie, atrybuty = cały tydzień."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["wyłączony", "eko", "komfort"]
+    _attr_icon = "mdi:calendar-clock"
+
+    def __init__(self, coord: EkontrolCoordinator, program: ProgramDef) -> None:
+        super().__init__(coord, f"harmonogram_{program.circuit}", program.name)
+        self._program = program
+
+    def _days(self) -> dict[str, str | None]:
+        return {
+            day: decode_program(self.reg(status), self.reg(mode))
+            for day, (status, mode) in zip(PROGRAM_DAYS, self._program.regs)
+        }
+
+    @property
+    def native_value(self) -> str | None:
+        now = dt_util.now()
+        hours = self._days()[PROGRAM_DAYS[max(0, now.weekday() - 4)]]
+        return self.options[int(hours[now.hour])] if hours else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            **(super().extra_state_attributes or {}),
+            **self._days(),
+            "obieg": self._program.circuit,
+            "numer_seryjny": self.coordinator.device.serial,
+            "edytowalny": self.coordinator.program_editable(self._program),
+        }

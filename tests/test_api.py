@@ -246,3 +246,51 @@ def test_parse_login_response():
     assert api.parse_login_response('{"response":"error","message":"x"}') == {"response": "error", "message": "x"}
     assert api.parse_login_response("<html>") is None
     assert api.parse_login_response("[1]") is None
+
+
+# ------------------------------------------------------------- harmonogramy
+def test_program_roundtrip():
+    # wartości CO1 Pn-Pt z instalacji demo: wł. 06-24, komfort 13-20
+    hours = api.decode_program(16777152, 1040384)
+    assert hours == "000000" + "1" * 7 + "2" * 7 + "1" * 4
+    assert api.encode_program(hours) == (16777152, 1040384)
+    assert api.decode_program(0, 0) == "0" * 24 and api.encode_program("2" * 24) == (16777215, 16777215)
+    # komfort bez włączenia = wyłączone; brak odczytu = brak harmonogramu
+    assert api.decode_program(0, 5) == "0" * 24
+    assert api.decode_program(None, 0) is None
+
+
+def test_program_rejects_bad_text():
+    for bad in ("", "2" * 23, "2" * 25, "3" * 24, "2" * 24 + "\n"):
+        try:
+            api.encode_program(bad)
+        except api.EkontrolError:
+            continue
+        raise AssertionError(f"{bad!r} powinno zostać odrzucone")
+
+
+def test_set_hour_masks_form():
+    s = FakeSession()
+    c = api.EkontrolClient(s, "user", "dobre")
+    dev = api.Device(serial="3333595", scheme="pg426p04", reg_ids={1198: "3059", 1210: "2799"})
+    run(c.set_hour_masks(dev, {1198: 0b100000000000000001100000, 1210: 0}))
+    # tak samo wysyła panel WWW: lista godzin, a pusta lista jest pomijana
+    assert s.saved == [
+        ("cont", "19687"),
+        ("params[0][key]", "reg_3059"),
+        ("params[0][value][]", "5"), ("params[0][value][]", "6"), ("params[0][value][]", "23"),
+        ("params[0][change]", "1"),
+        ("params[1][key]", "reg_2799"), ("params[1][change]", "1"),
+    ]
+
+
+def test_set_hour_masks_unknown_register():
+    s = FakeSession()
+    c = api.EkontrolClient(s, "user", "dobre")
+    dev = api.Device(serial="3333595", scheme="pg426p04", reg_ids={1198: "3059"})
+    try:
+        run(c.set_hour_masks(dev, {1198: 1, 1210: 1}))
+    except api.EkontrolError:
+        assert s.saved is None
+        return
+    raise AssertionError("powinien być błąd")

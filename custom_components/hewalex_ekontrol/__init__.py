@@ -25,7 +25,10 @@ from .const import (
     CONF_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    PCCO_PROGRAMS,
+    PROGRAM_DAYS,
     SERVICE_SET_PARAMETER,
+    SERVICE_SET_SCHEDULE,
 )
 from .coordinator import EkontrolCoordinator
 
@@ -49,6 +52,21 @@ SET_PARAMETER_SCHEMA = vol.Schema(
         vol.Required("value"): vol.Coerce(float),
     }
 )
+
+SET_SCHEDULE_SCHEMA = vol.Schema(
+    {
+        vol.Required("serial"): cv.string,
+        vol.Required("circuit"): vol.In([p.circuit for p in PCCO_PROGRAMS]),
+        **{vol.Optional(day): cv.string for day in PROGRAM_DAYS},
+    }
+)
+
+
+def _coordinator(hass: HomeAssistant, serial: str) -> EkontrolCoordinator:
+    for coords in hass.data.get(DOMAIN, {}).values():
+        if serial in coords:
+            return coords[serial]
+    raise HomeAssistantError(f"Nie znaleziono urządzenia {serial}")
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -100,20 +118,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not hass.services.has_service(DOMAIN, SERVICE_SET_PARAMETER):
 
         async def _set_parameter(call: ServiceCall) -> None:
-            serial = call.data["serial"]
-            for coords in hass.data.get(DOMAIN, {}).values():
-                if serial in coords:
-                    coord = coords[serial]
-                    adr = call.data["register"]
-                    param = coord.device.params.get(adr)
-                    if param and not param.writable:
-                        raise HomeAssistantError(f"Parametr {adr} jest tylko do odczytu")
-                    await coord.async_set({adr: call.data["value"]})
-                    return
-            raise HomeAssistantError(f"Nie znaleziono urządzenia {serial}")
+            coord = _coordinator(hass, call.data["serial"])
+            adr = call.data["register"]
+            param = coord.device.params.get(adr)
+            if param and not param.writable:
+                raise HomeAssistantError(f"Parametr {adr} jest tylko do odczytu")
+            await coord.async_set({adr: call.data["value"]})
+
+        async def _set_schedule(call: ServiceCall) -> None:
+            coord = _coordinator(hass, call.data["serial"])
+            days = {day: call.data[day] for day in PROGRAM_DAYS if day in call.data}
+            await coord.async_set_schedule(call.data["circuit"], days)
 
         hass.services.async_register(
             DOMAIN, SERVICE_SET_PARAMETER, _set_parameter, schema=SET_PARAMETER_SCHEMA
+        )
+        hass.services.async_register(
+            DOMAIN, SERVICE_SET_SCHEDULE, _set_schedule, schema=SET_SCHEDULE_SCHEMA
         )
     return True
 
@@ -128,4 +149,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
         if not hass.data.get(DOMAIN):
             hass.services.async_remove(DOMAIN, SERVICE_SET_PARAMETER)
+            hass.services.async_remove(DOMAIN, SERVICE_SET_SCHEDULE)
     return ok

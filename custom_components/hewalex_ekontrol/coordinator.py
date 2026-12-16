@@ -11,8 +11,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import Device, EkontrolAuthError, EkontrolClient, EkontrolError, register_values
-from .const import DOMAIN, MANUFACTURER, is_pcco
+from .api import Device, EkontrolAuthError, EkontrolClient, EkontrolError, encode_program, register_values
+from .const import DOMAIN, MANUFACTURER, PCCO_PROGRAMS, PROGRAM_DAYS, ProgramDef, is_pcco
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -90,14 +90,44 @@ class EkontrolCoordinator(DataUpdateCoordinator[EkontrolData]):
         return EkontrolData(register_values(data), ext, data.get("date_change"))
 
     async def async_set(self, values: dict[int, float | int]) -> None:
-        if not self.allow_control:
-            raise HomeAssistantError(
-                "Sterowanie jest wyłączone – włącz je w opcjach integracji Hewalex Ekontrol."
-            )
+        self._require_control()
         try:
             await self.client.set_params(self.device, values)
         except EkontrolError as err:
             raise HomeAssistantError(f"Ekontrol: {err}") from err
+        self._show_written(values)
+
+    def program_editable(self, program: ProgramDef) -> bool:
+        """Czy sterowanie jest włączone i ekontrol udostępnia wszystkie rejestry."""
+        return self.allow_control and all(
+            adr in self.device.reg_ids for pair in program.regs for adr in pair
+        )
+
+    async def async_set_schedule(self, circuit: str, days: dict[str, str]) -> None:
+        """Zapisuje harmonogram obiegu; days = {"pn_pt": "0001222…", …}."""
+        self._require_control()
+        program = next((p for p in PCCO_PROGRAMS if p.circuit == circuit), None)
+        if program is None or not self.is_pcco:
+            raise HomeAssistantError(f"To urządzenie nie ma harmonogramu {circuit}")
+        if not days:
+            raise HomeAssistantError("Podaj harmonogram dla co najmniej jednej grupy dni")
+        masks: dict[int, int] = {}
+        try:
+            for day, (status_adr, mode_adr) in zip(PROGRAM_DAYS, program.regs):
+                if day in days:
+                    masks[status_adr], masks[mode_adr] = encode_program(days[day])
+            await self.client.set_hour_masks(self.device, masks)
+        except EkontrolError as err:
+            raise HomeAssistantError(f"Ekontrol: {err}") from err
+        self._show_written(masks)
+
+    def _require_control(self) -> None:
+        if not self.allow_control:
+            raise HomeAssistantError(
+                "Sterowanie jest wyłączone – włącz je w opcjach integracji Hewalex Ekontrol."
+            )
+
+    def _show_written(self, values: dict[int, Any]) -> None:
         # od razu pokaż nową wartość; sterownik potwierdzi ją przy kolejnym odczycie
         if self.data:
             self.data.values.update(values)

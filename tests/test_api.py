@@ -294,3 +294,10 @@ def test_set_hour_masks_unknown_register():
         assert s.saved is None
         return
     raise AssertionError("powinien być błąd")
+
+
+def test_parse_updated_is_utc():
+    ts = api.parse_updated("2026-12-16 13:30:09")
+    assert ts.isoformat() == "2026-12-16T13:30:09+00:00"
+    for bad in (None, "", "wczoraj"):
+        assert api.parse_updated(bad) is None

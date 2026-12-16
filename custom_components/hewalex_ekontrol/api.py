@@ -18,6 +18,7 @@ import json
 import logging
 import re
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any
 
 import aiohttp
@@ -146,6 +147,14 @@ def parse_values(payload: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     if not isinstance(data, dict):
         raise EkontrolError("nieoczekiwany format danych")
     return str(controller_id), data
+
+
+def parse_updated(raw: Any) -> datetime | None:
+    """Czas ostatniej paczki danych (date_change). Ekontrol podaje go w UTC."""
+    try:
+        return datetime.strptime(raw, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
 
 
 def register_values(data: dict[str, Any]) -> dict[int, Any]:

@@ -14,6 +14,7 @@ DEFAULT_SCAN_INTERVAL = 120  # s – ekontrol i tak odświeża dane co ~1-2 min
 MIN_SCAN_INTERVAL = 60
 
 SERVICE_SET_PARAMETER = "set_parameter"
+SERVICE_SET_SCHEDULE = "set_schedule"
 
 # Rejestry, których nie wystawiamy jako encje (data/godzina, techniczne).
 SKIP_REGISTERS = set(range(118, 128)) | {100, 104, 110, 112, 114, 116, 998}
@@ -159,10 +160,33 @@ PCCO_NUMBERS: list[NumberDef] = [
     NumberDef(1222, "co1_korekta", "CO1 – korekta temp. wody", -5, 7, 0.5),
     NumberDef(1274, "co2_pokoj_komfort", "CO2 – temp. pokojowa komfort", 10, 30, 0.5),
     NumberDef(1276, "co2_pokoj_eko", "CO2 – temp. pokojowa eko", 10, 30, 0.5),
+    NumberDef(1280, "co2_woda_komfort", "CO2 – temp. wody komfort (ręczne)", 25, 65, 1),
+    NumberDef(1282, "co2_woda_eko", "CO2 – temp. wody eko (ręczne)", 25, 65, 1),
+    NumberDef(1286, "co2_krzywa", "CO2 – numer krzywej grzewczej", 0, 12, 1, None),
+    NumberDef(1312, "co2_korekta", "CO2 – korekta temp. wody", -5, 5, 0.5),
     NumberDef(1366, "auto_co_temp", "Temp. zewn. wł./wył. ogrzewania", 5, 25, 0.5),
 ]
 
 PCCO_SELECTS: list[tuple[int, str, str]] = [
     (1030, "tryb_co", "Tryb pracy CO"),
     (1170, "sterowanie_co", "Sterowanie temp. wody CO"),
+]
+
+# ------------------------------------------------------------- harmonogramy
+# grupa dni = atrybut czujnika i pole usługi set_schedule
+PROGRAM_DAYS = ("pn_pt", "sobota", "niedziela")
+
+
+@dataclass(frozen=True)
+class ProgramDef:
+    circuit: str
+    name: str
+    # (rejestr wł./wył., rejestr eko/komfort) w kolejności PROGRAM_DAYS
+    regs: tuple[tuple[int, int], ...]
+
+
+PCCO_PROGRAMS: list[ProgramDef] = [
+    ProgramDef("cwu", "CWU – harmonogram", ((1084, 1096), (1088, 1100), (1092, 1104))),
+    ProgramDef("co1", "CO1 – harmonogram", ((1198, 1210), (1202, 1214), (1206, 1218))),
+    ProgramDef("co2", "CO2 – harmonogram", ((1288, 1300), (1292, 1304), (1296, 1308))),
 ]

@@ -2,7 +2,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
 [![Validate](https://github.com/DodoMkw/hewalex/actions/workflows/validate.yml/badge.svg)](https://github.com/DodoMkw/hewalex/actions/workflows/validate.yml)
-![Wersja](https://img.shields.io/badge/wersja-0.2.0-blue)
+![Wersja](https://img.shields.io/badge/wersja-0.3.0-blue)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.11%2B-03a9f4)
 
 <!-- TODO: opis projektu -->
@@ -139,7 +139,16 @@ Co pokazuje karta:
 - **Pompy** – zielone, gdy pracują (P1, CO1, CO2, cyrkulacja).
 - **Nagłówek** – co pompa teraz robi (grzanie CWU / CO, rozmrażanie, postój…), stan sterownika, temperatura zewnętrzna oraz plakietki: alarm, modem, taryfa, tryb CO. Lista alarmów pojawia się na dole karty.
 
-Każdy element jest klikalny i otwiera okno szczegółów encji. Na wąskim ekranie (telefon) karta przechodzi w układ pionowy, a przy włączonym w systemie „ograniczeniu ruchu” animacje są wyłączone. Kolory gorącej i zimnej wody można zmienić w motywie zmiennymi `hewalex-hot-color` i `hewalex-cold-color`.
+**Okno obiegu.** Kliknij **CO1**, **CO2** albo zbiornik **CWU**, żeby otworzyć okno, w którym:
+
+- włączysz lub wyłączysz obieg,
+- ustawisz temperaturę komfort i eko,
+- ustawisz harmonogram: wybierz tryb (komfort / eko / wyłączone) i przeciągnij po godzinach, osobno dla Pn–Pt, soboty i niedzieli,
+- zmienisz krzywą grzewczą, korektę i ręczne temperatury wody (CO1 i CO2).
+
+Zmiany trafiają do sterownika dopiero po kliknięciu **Zapisz**. Harmonogram działa w samym sterowniku, więc pompa trzyma się go także wtedy, gdy Home Assistant jest wyłączony. Bez opcji *Włącz sterowanie* okno tylko pokazuje ustawienia.
+
+Pozostałe elementy otwierają okno szczegółów encji. Na wąskim ekranie (telefon) karta przechodzi w układ pionowy, a przy włączonym w systemie „ograniczeniu ruchu” animacje są wyłączone. Kolory gorącej i zimnej wody można zmienić w motywie zmiennymi `hewalex-hot-color` i `hewalex-cold-color`.
 
 <img src="docs/schemat-telefon.png" alt="Karta na telefonie, motyw ciemny" width="320">
 
@@ -185,6 +194,7 @@ Czujnik odłączony od sterownika raportuje `-50` (albo inną skrajną wartość
 | Stan sterownika | 128 | np. `standby`, `normalna praca` |
 | Tryb pracy CO | 1030 | grzanie / chłodzenie |
 | Program czasowy CWU / CO1 | 100005 / 100006 | aktywny program |
+| CWU / CO1 / CO2 – harmonogram | 1084–1104 / 1198–1218 / 1288–1308 | tryb zaplanowany na bieżącą godzinę; atrybuty `pn_pt`, `sobota`, `niedziela` (24 znaki: 0 = wyłączone, 1 = eko, 2 = komfort) |
 | Stan algorytmu | 196 | lista aktywnych bitów stanu; atrybuty `aktywne`, `surowa_wartosc` |
 | Aktywne wyjścia | 208 | lista włączonych wyjść (pompy, zawory, grzałki) |
 | Alarmy | 336, 338, 340, 414, 418, 422, 426 | lista kodów, np. `[S15] Brak przepływu`, albo `brak`; atrybut `lista` |
@@ -244,6 +254,9 @@ Encje sterujące powstają tylko dla rejestrów, które Ekontrol pozwala zmienia
 | CO1 – numer krzywej grzewczej | 1192 | 0–12 | 1 |
 | CO1 – korekta temp. wody | 1222 | −5…+7 °C | 0,5 |
 | CO2 – temp. pokojowa komfort / eko | 1274 / 1276 | 10–30 °C | 0,5 |
+| CO2 – temp. wody komfort / eko (ręczne) | 1280 / 1282 | 25–65 °C | 1 |
+| CO2 – numer krzywej grzewczej | 1286 | 0–12 | 1 |
+| CO2 – korekta temp. wody | 1312 | −5…+5 °C | 0,5 |
 | Temp. zewn. wł./wył. ogrzewania | 1366 | 5–25 °C | 0,5 |
 
 Jeśli słownik Ekontrol podaje węższy zakres, integracja używa węższego.
@@ -281,6 +294,19 @@ data:
 ```
 
 Numery rejestrów i ich zakresy znajdziesz w tabelach powyżej albo w atrybutach i nazwach wyłączonych czujników „(nastawa)”.
+
+## Usługa `hewalex_ekontrol.set_schedule`
+
+Zapisuje harmonogram obiegu w sterowniku. Wymaga włączonego sterowania. Każda grupa dni to 24 znaki, po jednym na godzinę od 00: `0` = wyłączone, `1` = eko, `2` = komfort. Pominięte dni się nie zmieniają.
+
+```yaml
+action: hewalex_ekontrol.set_schedule
+data:
+  serial: "3333595"
+  circuit: co1          # cwu, co1 albo co2
+  pn_pt: "111111222111112222222211"
+  sobota: "111111122222222222222211"
+```
 
 ## Przykłady automatyzacji
 

@@ -22,3 +22,32 @@ set_parameter:
           max: 5000
           step: 0.1
           mode: box
+
+set_schedule:
+  fields:
+    serial:
+      required: true
+      example: "3333595"
+      selector:
+        text:
+    circuit:
+      required: true
+      example: co1
+      selector:
+        select:
+          options:
+            - cwu
+            - co1
+            - co2
+    pn_pt:
+      example: "000000222111111222222200"
+      selector:
+        text:
+    sobota:
+      example: "000000022222222222222200"
+      selector:
+        text:
+    niedziela:
+      example: "000000022222222222222200"
+      selector:
+        text:

@@ -157,6 +157,32 @@ def register_values(data: dict[str, Any]) -> dict[int, Any]:
     return out
 
 
+# ------------------------------------------------------------- harmonogramy
+# Program godzinowy to dwa rejestry 24-bitowe na grupę dni (bit 0 = 00-01):
+# "włącz/wyłącz" i "eko/komfort". Na zewnątrz używamy 24 znaków, po jednym na
+# godzinę: 0 = wyłączone, 1 = eko, 2 = komfort (jak suwaki na ekontrol.pl).
+def decode_program(status: Any, mode: Any) -> str | None:
+    """(maska wł./wył., maska eko/komfort) -> np. '000000222222221111112200'."""
+    try:
+        s, m = int(status), int(mode)
+    except (TypeError, ValueError):
+        return None
+    return "".join(
+        "0" if not s >> h & 1 else "2" if m >> h & 1 else "1" for h in range(24)
+    )
+
+
+def encode_program(hours: str) -> tuple[int, int]:
+    """Odwrotność decode_program. Błąd, gdy zapis nie ma 24 znaków 0/1/2."""
+    if not re.fullmatch(r"[012]{24}", hours):
+        raise EkontrolError(
+            "harmonogram musi mieć 24 znaki 0/1/2 (0 = wyłączone, 1 = eko, 2 = komfort)"
+        )
+    status = sum(1 << h for h, c in enumerate(hours) if c != "0")
+    mode = sum(1 << h for h, c in enumerate(hours) if c == "2")
+    return status, mode
+
+
 class EkontrolClient:
     def __init__(
         self, session: aiohttp.ClientSession, username: str, password: str
@@ -362,11 +388,7 @@ class EkontrolClient:
             ]
 
         async def _do() -> None:
-            hdrs = {
-                "Referer": f"{BASE_URL}/{LANG}/{device.serial}/settings/",
-                "X-Requested-With": "XMLHttpRequest",
-                "Accept": "application/json, text/plain, */*",
-            }
+            hdrs = self._write_headers(device)
             vresp = await self._request(
                 "POST", f"/{LANG}/json/validate_params/", data=form_validate, headers=hdrs
             )
@@ -380,23 +402,59 @@ class EkontrolClient:
                 vres = {}
             if vres.get("success") is False or vres.get("errors"):
                 raise EkontrolError(f"ekontrol odrzucił wartość: {vres.get('errors')}")
-            resp = await self._request(
-                "POST", f"/{LANG}/json/set_params/", data=form_set, headers=hdrs
-            )
-            text = await resp.text()
-            try:
-                result = json.loads(text)
-            except ValueError as err:
-                if "loginForm" in text:
-                    self._logged_in = False
-                    raise EkontrolAuthError("sesja wygasła") from err
-                raise EkontrolError("nieoczekiwana odpowiedź przy zapisie") from err
-            if not result.get("success"):
-                raise EkontrolError(
-                    clean_name(str(result.get("message") or "zapis nieudany"))
-                )
+            await self._post_set_params(device, form_set)
 
         await self._with_relogin(_do)
+
+    async def set_hour_masks(self, device: Device, masks: dict[int, int]) -> None:
+        """Zapisuje rejestry programów godzinowych (maski 24-bitowe).
+
+        Panel WWW wysyła je inaczej niż zwykłe nastawy: jako listę włączonych
+        godzin (value[]=6, value[]=7…), a pustą listę pomija. Robimy to samo.
+        """
+        if not device.reg_ids:
+            device.reg_ids = await self.get_reg_ids(device.serial)
+        if not device.controller_id:
+            device.controller_id, _ = await self.get_values(device.serial)
+        form: list[tuple[str, str]] = [("cont", device.controller_id)]
+        for i, (adr, mask) in enumerate(masks.items()):
+            reg_id = device.reg_ids.get(adr)
+            if reg_id is None:
+                raise EkontrolError(
+                    f"Harmonogramu {adr} nie można zmieniać przez ekontrol (brak w ustawieniach)"
+                )
+            form.append((f"params[{i}][key]", f"reg_{reg_id}"))
+            form += [(f"params[{i}][value][]", str(h)) for h in range(24) if mask >> h & 1]
+            form.append((f"params[{i}][change]", "1"))
+        await self._with_relogin(lambda: self._post_set_params(device, form))
+
+    @staticmethod
+    def _write_headers(device: Device) -> dict[str, str]:
+        return {
+            "Referer": f"{BASE_URL}/{LANG}/{device.serial}/settings/",
+            "X-Requested-With": "XMLHttpRequest",
+            "Accept": "application/json, text/plain, */*",
+        }
+
+    async def _post_set_params(self, device: Device, form: list[tuple[str, str]]) -> None:
+        resp = await self._request(
+            "POST",
+            f"/{LANG}/json/set_params/",
+            data=form,
+            headers=self._write_headers(device),
+        )
+        text = await resp.text()
+        try:
+            result = json.loads(text)
+        except ValueError as err:
+            if "loginForm" in text:
+                self._logged_in = False
+                raise EkontrolAuthError("sesja wygasła") from err
+            raise EkontrolError("nieoczekiwana odpowiedź przy zapisie") from err
+        if not result.get("success"):
+            raise EkontrolError(
+                clean_name(str(result.get("message") or "zapis nieudany"))
+            )
 
 
 def _fmt(value: float | int) -> str:

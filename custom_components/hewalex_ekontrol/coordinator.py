@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
 from typing import Any
 
@@ -10,8 +10,17 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
-from .api import Device, EkontrolAuthError, EkontrolClient, EkontrolError, encode_program, register_values
+from .api import (
+    Device,
+    EkontrolAuthError,
+    EkontrolClient,
+    EkontrolError,
+    encode_program,
+    parse_updated,
+    register_values,
+)
 from .const import DOMAIN, MANUFACTURER, PCCO_PROGRAMS, PROGRAM_DAYS, ProgramDef, is_pcco
 
 _LOGGER = logging.getLogger(__name__)
@@ -21,7 +30,14 @@ _LOGGER = logging.getLogger(__name__)
 class EkontrolData:
     values: dict[int, Any]
     ext: dict[str, Any]
-    updated: str | None
+    updated: datetime | None  # UTC
+
+    @property
+    def updated_local(self) -> str | None:
+        """Czas odczytu w strefie Home Assistant, do pokazania użytkownikowi."""
+        if self.updated is None:
+            return None
+        return dt_util.as_local(self.updated).strftime("%Y-%m-%d %H:%M:%S")
 
 
 class EkontrolCoordinator(DataUpdateCoordinator[EkontrolData]):
@@ -87,7 +103,7 @@ class EkontrolCoordinator(DataUpdateCoordinator[EkontrolData]):
             raise ConfigEntryAuthFailed(str(err)) from err
         except EkontrolError as err:
             raise UpdateFailed(str(err)) from err
-        return EkontrolData(register_values(data), ext, data.get("date_change"))
+        return EkontrolData(register_values(data), ext, parse_updated(data.get("date_change")))
 
     async def async_set(self, values: dict[int, float | int]) -> None:
         self._require_control()

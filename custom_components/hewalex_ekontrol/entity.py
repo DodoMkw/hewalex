@@ -27,7 +27,7 @@ class EkontrolEntity(CoordinatorEntity[EkontrolCoordinator]):
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         data = self.coordinator.data
-        return {"odczyt_sterownika": data.updated} if data and data.updated else None
+        return {"odczyt_sterownika": data.updated_local} if data and data.updated else None
 
 
 def present(coordinator: EkontrolCoordinator, adr: int) -> bool:

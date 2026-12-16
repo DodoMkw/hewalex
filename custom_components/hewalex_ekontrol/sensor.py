@@ -286,7 +286,7 @@ class LastUpdateSensor(EkontrolEntity, SensorEntity):
 
     @property
     def native_value(self) -> str | None:
-        return self.coordinator.data.updated if self.coordinator.data else None
+        return self.coordinator.data.updated_local if self.coordinator.data else None
 
 
 class ProgramSensor(EkontrolEntity, SensorEntity):

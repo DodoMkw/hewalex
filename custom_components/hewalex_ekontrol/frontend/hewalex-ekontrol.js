@@ -9,7 +9,7 @@
  * i kluczu tłumaczenia, więc zmiana entity_id niczego nie psuje.
  */
 
-const VERSION = "0.3.0";
+const VERSION = "0.3.1";
 const DOMAIN = "hewalex_ekontrol";
 
 // ------------------------------------------------------------------ encje

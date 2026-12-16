@@ -2,7 +2,7 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
 [![Validate](https://github.com/DodoMkw/hewalex/actions/workflows/validate.yml/badge.svg)](https://github.com/DodoMkw/hewalex/actions/workflows/validate.yml)
-![Wersja](https://img.shields.io/badge/wersja-0.3.0-blue)
+![Wersja](https://img.shields.io/badge/wersja-0.3.1-blue)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.11%2B-03a9f4)
 
 <!-- TODO: opis projektu -->

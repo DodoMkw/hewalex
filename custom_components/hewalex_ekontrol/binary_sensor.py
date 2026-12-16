@@ -1,7 +1,7 @@
 """Czujniki binarne: praca sprężarki, pomp, grzałek, rozmrażanie, alarm, połączenie."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
@@ -115,12 +115,7 @@ class OnlineSensor(EkontrolEntity, BinarySensorEntity):
         data = self.coordinator.data
         if not data or not data.updated:
             return None
-        try:
-            ts = datetime.strptime(data.updated, "%Y-%m-%d %H:%M:%S")
-        except ValueError:
-            return None
-        ts = ts.replace(tzinfo=dt_util.get_time_zone("Europe/Warsaw"))
-        return dt_util.now() - ts < timedelta(minutes=15)
+        return dt_util.utcnow() - data.updated < timedelta(minutes=15)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
